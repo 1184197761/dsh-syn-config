@@ -12,6 +12,16 @@
 #     profile: 'desktop'
 #     gitTimeoutMs: 15000
 #     fetchOnStatus: false
+#
+# Background sync is off unless you turn it on. `autoSync` arms a loop that runs
+# one pull+push cycle per interval; `syncOnStartup` adds one cycle shortly after
+# the plugin loads. Both are safe to leave off — `dsh_sync_schedule` can still
+# perform a single cycle on demand:
+#
+#   config:
+#     autoSync: true
+#     autoSyncIntervalMinutes: 30
+#     syncOnStartup: true
 - insert:
     - id: dsh-syn-config
       name: 'dsh-syn-config'

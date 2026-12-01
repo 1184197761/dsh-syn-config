@@ -107,7 +107,7 @@ test('pull fast-forwards and mirrors skills, agents-skills and weekly', async ()
   }
 })
 
-test('pull refuses to create a merge when the branch diverged', async () => {
+test('pull rebases local commits on top of a diverged remote instead of stopping', async () => {
   const { root, seed } = makeRemoteFixture('pull-diverge')
   const mine = cloneAs(root, 'mine')
   const dshHome = join(root, 'home')
@@ -121,9 +121,40 @@ test('pull refuses to create a merge when the branch diverged', async () => {
 
   const before = git(mine, ['rev-parse', 'HEAD']).trim()
   const result = await pullRepo({ repoPath: mine, dshHome, agentsHome: join(root, 'agents'), dryRun: false })
+
+  // A bare `pull --ff-only` fails on every divergence, so a machine holding one
+  // local commit can never catch up. The pull stashes, rebases onto the real
+  // upstream, and restores the worktree; the local commit survives as a new sha.
+  assert.equal(result.ok, true)
+  const after = git(mine, ['rev-parse', 'HEAD']).trim()
+  assert.notEqual(after, before, 'HEAD must move: the rebase landed the remote commit under the local one')
+  assert.equal(existsSync(join(mine, 'local.txt')), true, 'the local commit content must survive the rebase')
+  assert.equal(git(mine, ['rev-list', '--count', 'origin/main..HEAD']).trim(), '1')
+  assert.equal(git(mine, ['rev-list', '--count', 'HEAD..origin/main']).trim(), '0')
+})
+
+test('pull keeps local commits and reports when a rebase cannot apply cleanly', async () => {
+  const { root, seed } = makeRemoteFixture('pull-conflict')
+  const mine = cloneAs(root, 'mine')
+  const dshHome = join(root, 'home')
+
+  writeFileSync(join(mine, 'shared.txt'), 'mine\n')
+  git(mine, ['add', '-A'])
+  git(mine, ['commit', '--quiet', '-m', 'local edit'])
+
+  writeFileSync(join(seed, 'shared.txt'), 'theirs\n')
+  git(seed, ['add', '-A'])
+  git(seed, ['commit', '--quiet', '-m', 'remote edit'])
+  git(seed, ['push', '--quiet', 'origin', 'main'])
+
+  const before = git(mine, ['rev-parse', 'HEAD']).trim()
+  const result = await pullRepo({ repoPath: mine, dshHome, agentsHome: join(root, 'agents'), dryRun: false })
+
   assert.equal(result.ok, false)
-  assert.equal(git(mine, ['rev-parse', 'HEAD']).trim(), before)
-  assert.ok(result.warnings.some((warning) => warning.includes('pull --ff-only failed')))
+  assert.equal(git(mine, ['rev-parse', 'HEAD']).trim(), before, 'a failed rebase must leave HEAD where it was')
+  assert.equal(readFileSync(join(mine, 'shared.txt'), 'utf8'), 'mine\n', 'the local commit content must be untouched')
+  assert.ok(result.warnings.some((warning) => warning.includes('rebase')))
+  assert.ok(result.warnings.some((warning) => warning.includes('merge by hand')))
 })
 
 test('secrets inject refuses to write while a placeholder would remain', async () => {

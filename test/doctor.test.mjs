@@ -104,7 +104,11 @@ test('doctor reports a clean fixture as consistent', async () => {
   const errors = result.sections.flatMap((section) => section.items.filter((entry) => entry.level === 'error').map((entry) => `${section.id}: ${entry.text}`))
   assert.equal(result.fail, 0, errors.join(' | '))
   assert.equal(result.exitCode === 0 || result.exitCode === 2, true)
-  assert.equal(sectionById(result, 'toolchain').status, 'ok')
+  // The toolchain section reports the host, not the fixture. Optional tools such
+  // as zstd only degrade the weekly collector, so a missing one must be a warn
+  // and never an error; asserting `ok` here would fail on any machine without it.
+  const toolchainErrors = sectionById(result, 'toolchain').items.filter((entry) => entry.level === 'error')
+  assert.deepEqual(toolchainErrors, [], 'a missing optional tool must not be an error')
   assert.equal(sectionById(result, 'skills').status, 'ok')
   assert.equal(sectionById(result, 'secrets').status, 'ok')
   assert.equal(sectionById(result, 'profile').status, 'ok')

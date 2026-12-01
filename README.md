@@ -14,8 +14,9 @@ through a private git repository. One codebase for macOS and Windows.
 |---|---|---|
 | Status tool | 状态 | Reads branch, upstream, ahead/behind, dirty count. Network is opt-in (`fetch: true`). · 读分支、上游、领先/落后、脏文件数；默认不联网。 |
 | Doctor tool | 体检 | Six sections with the same verdicts and exit codes as `doctor.sh` (0 clean / 2 warnings / 1 blocking), returned as structured JSON. · 六节体检，判定与退出码和 `doctor.sh` 一致，返回结构化 JSON。 |
-| Pull tool | 拉取 | `git pull --ff-only`, then mirrors `skills/`, `agents-skills/`, `weekly/` into `~/.dsh`. Dry-run by default. · 快进拉取后镜像技能与周报脚本；默认演练。 |
-| Push tool | 推送 | Snapshot → lint → redact → scan → commit → push. Dry-run by default; stops on divergence instead of rebasing or forcing. · 快照→lint→脱敏→扫描→提交→推送；默认演练；分叉即停。 |
+| Pull tool | 拉取 | Resolves the branch's real upstream, then fast-forwards — or rebases local commits on top when the two sides diverged. A dirty tree is autostashed and restored. Dry-run by default. · 按真实上游快进；分叉时把本地提交 rebase 到上游之上，脏工作区自动 stash 后还原；默认演练。 |
+| Push tool | 推送 | Snapshot → lint → redact → scan → commit → push. Dry-run by default; stops on divergence instead of forcing. · 快照→lint→脱敏→扫描→提交→推送；默认演练；分叉即停。 |
+| Schedule tool | 定时 | Inspect or drive the optional background loop: whether it is armed, its interval, and the last run. With `run: true` it performs one pull+push cycle on the spot. · 查看后台循环是否武装、间隔与上次结果；`run: true` 立刻跑一轮。 |
 | Secrets tool | 密钥 | `scan` / `redact` / `inject` / `refresh` / `fingerprint`. Refuses to write a real secret unless the machine explicitly opts in. · 五个动作；除非本机显式开启，否则拒绝写入真实密钥。 |
 | Diagnostics tool | 自检 | Reports what actually registered at startup — service availability and the error text of each step. · 报告本次启动真正注册了什么：服务可用性与每一步的错误原文。 |
 | Slash command | 斜杠命令 | `/syn-dsh status · doctor · pull · push · secrets`; writes need the word `now`. · 写操作必须带 `now`。 |
@@ -133,6 +134,9 @@ Add `config` to the plugin row in the profile's `cordis.patch.yml`:
         gitTimeoutMs: 15000
         fetchOnStatus: false
         allowSecretInject: false
+        autoSync: true
+        autoSyncIntervalMinutes: 30
+        syncOnStartup: true
 ```
 
 | Key | Default | Meaning · 含义 |
@@ -143,6 +147,9 @@ Add `config` to the plugin row in the profile's `cordis.patch.yml`:
 | `profile` | `desktop` | Profile inspected by doctor. · 体检的 profile。 |
 | `dshHome` | `~/.dsh` | Where the live configuration lives. · 本机配置根目录。 |
 | `allowSecretInject` | `false` | Allow tools to write real secrets. Leave off. · 是否允许工具写真实密钥，建议保持关闭。 |
+| `autoSync` | `false` | Arm the background loop (one pull+push cycle per interval). · 武装后台循环，每个间隔跑一轮拉取+推送。 |
+| `autoSyncIntervalMinutes` | `30` | Loop interval in minutes, clamped to 5–1440. · 循环间隔（分钟），限制在 5–1440。 |
+| `syncOnStartup` | `false` | Run one cycle about 10 s after the plugin loads. Takes effect only with `autoSync`. · 插件加载约 10 秒后先跑一轮，仅在 `autoSync` 开启时生效。 |
 
 ## Privacy · 隐私
 

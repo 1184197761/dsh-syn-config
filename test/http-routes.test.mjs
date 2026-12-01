@@ -180,3 +180,42 @@ test('a plan table lists the numbers, not the patches', () => {
   assert.match(text, /\| 远端提交 \| 2 \|/)
   assert.match(text, /skills \+1 ~0 -2/)
 })
+
+// The host web server throws on a duplicate (kind, path), so a second activation
+// of the plugin — a hot reload, or a second load — collides with whatever the
+// first one left behind. That only stays fixed if the returned disposer really
+// removes every route, which is what these two tests pin down.
+function trackingServer() {
+  const routes = new Map()
+  return {
+    routes,
+    register(route) {
+      if (routes.has(route.path)) throw new Error(`duplicate route "${route.path}"`)
+      routes.set(route.path, route)
+      return () => routes.delete(route.path)
+    },
+  }
+}
+
+test('registerStatusRoute returns a disposer that removes every route', () => {
+  const server = trackingServer()
+  const dispose = registerStatusRoute(
+    { webServer: server },
+    { repoPath: repoWithConfig(), profile: 'desktop', dshHome: scratch, gitTimeoutMs: 15_000 },
+  )
+  assert.equal(typeof dispose, 'function')
+  assert.equal(server.routes.size, 4)
+  dispose()
+  assert.equal(server.routes.size, 0)
+})
+
+test('the plugin can be activated twice without a duplicate route', () => {
+  const server = trackingServer()
+  const settings = { repoPath: repoWithConfig(), profile: 'desktop', dshHome: scratch, gitTimeoutMs: 15_000 }
+  for (let activation = 0; activation < 3; activation += 1) {
+    const dispose = registerStatusRoute({ webServer: server }, settings)
+    assert.equal(server.routes.size, 4, `activation ${activation}`)
+    dispose()
+  }
+  assert.equal(server.routes.size, 0)
+})
